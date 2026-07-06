@@ -59,6 +59,11 @@
     content:'전송함';position:absolute;top:6px;right:8px;
     font-size:.62rem;font-weight:700;color:var(--accent);
   }
+  .stu.nonum{border-style:dashed;color:var(--sent);font-weight:500}
+  .stu.nonum::after{
+    content:'번호 없음';position:absolute;top:6px;right:8px;
+    font-size:.62rem;font-weight:700;color:var(--danger);
+  }
   .empty{
     text-align:center;padding:60px 20px;color:var(--sent);line-height:1.7;font-size:.95rem;
   }
@@ -91,11 +96,19 @@
   textarea#bulk{min-height:150px;line-height:1.7}
   .desc{font-size:.8rem;color:var(--sent);margin:6px 4px 0;line-height:1.55}
   .roster-row{
-    display:flex;align-items:center;gap:8px;background:var(--card);
-    border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px;
+    background:var(--card);border:1.5px solid var(--line);border-radius:12px;
+    padding:10px 12px;margin-top:8px;
   }
-  .roster-row .nm{font-weight:700;flex:0 0 auto}
-  .roster-row .ph{color:var(--sent);font-size:.88rem;flex:1;letter-spacing:.02em}
+  .roster-row .top{display:flex;align-items:center;gap:8px}
+  .roster-row .nm{font-weight:700;flex:1}
+  .roster-row .ph{color:var(--sent);font-size:.78rem;margin-top:4px;letter-spacing:.02em;line-height:1.5}
+  .roster-row .links{display:flex;gap:6px;margin-top:8px}
+  .linkbtn{
+    flex:1;padding:9px 0;font-size:.8rem;font-weight:700;font-family:inherit;
+    border:1.5px solid var(--accent);border-radius:9px;
+    background:var(--accent-soft);color:var(--accent);cursor:pointer;
+  }
+  .linkbtn.done{border-color:var(--line);background:var(--paper);color:var(--sent);font-weight:600}
   .roster-row .del{
     border:none;background:none;color:var(--danger);font-size:.82rem;font-weight:700;
     cursor:pointer;padding:6px;font-family:inherit;
@@ -132,7 +145,8 @@
     <div class="grid" id="grid"></div>
     <div class="empty" id="empty" style="display:none">
       아직 등록된 학생이 없습니다.<br>
-      아래 <strong>학생 관리</strong>에서 명단을 붙여넣어 주세요.
+      아래 <strong>학생 관리</strong>에서 이름을 붙여넣고,<br>
+      연락처를 연결해 주세요.
     </div>
   </section>
 
@@ -142,9 +156,9 @@
     <input type="text" id="template" placeholder="예: {이름} 학생이 아직 등교하지 않았습니다.">
     <p class="desc">{이름} 자리에 학생 이름이 자동으로 들어갑니다.</p>
 
-    <h2>명단 일괄 추가</h2>
-    <textarea id="bulk" placeholder="이름,전화번호 형식으로 한 줄에 한 명씩&#10;&#10;김하늘,010-1234-5678&#10;이서준,01087654321"></textarea>
-    <p class="desc">엑셀에서 이름/번호 두 열을 복사해 붙여넣어도 됩니다(탭 구분 인식). 번호는 학부모 번호를 넣으세요. 모든 정보는 이 폰 브라우저에만 저장되고 외부로 전송되지 않습니다.</p>
+    <h2>명단 추가 (이름만)</h2>
+    <textarea id="bulk" placeholder="이름을 한 줄에 한 명씩 붙여넣으세요&#10;&#10;김하늘&#10;이서준&#10;박지우"></textarea>
+    <p class="desc">명렬표에서 이름 열만 복사해 붙여넣으면 됩니다. 추가한 뒤 학생마다 <b>[보호자 연결]</b> 버튼을 눌러 폰 연락처에서 선택하세요. 필요하면 [학생 연결]로 학생 번호도 추가해 동시 발송할 수 있습니다. 모든 정보는 이 폰 브라우저에만 저장되고 외부로 전송되지 않습니다.</p>
     <div class="btnrow">
       <button class="primary" onclick="addBulk()">명단 추가</button>
     </div>
@@ -189,13 +203,19 @@ function isIOS(){return /iPad|iPhone|iPod/.test(navigator.userAgent);}
 
 function sendSMS(idx){
   const s=students[idx];
+  if(!s.phone && !s.phone2){
+    toast(s.name+' — 아직 번호가 연결되지 않았습니다');
+    show('settings');
+    return;
+  }
   const tpl=localStorage.getItem(LS_TPL)||DEFAULT_TPL;
   const msg=tpl.replaceAll('{이름}',s.name);
-  const num=s.phone.replace(/[^0-9+]/g,'');
+  const nums=[s.phone,s.phone2].filter(Boolean)
+    .map(n=>n.replace(/[^0-9+]/g,'')).join(',');
   // iOS는 &body, 안드로이드는 ?body
   const url=isIOS()
-    ? `sms:${num}&body=${encodeURIComponent(msg)}`
-    : `sms:${num}?body=${encodeURIComponent(msg)}`;
+    ? `sms:${nums}&body=${encodeURIComponent(msg)}`
+    : `sms:${nums}?body=${encodeURIComponent(msg)}`;
   if(!sentLog.ids.includes(s.id)){sentLog.ids.push(s.id);saveSent();}
   renderGrid();
   location.href=url;
@@ -218,7 +238,8 @@ function renderGrid(){
   students.forEach((s,i)=>{
     const d=document.createElement('div');
     const sent=sentLog.ids.includes(s.id);
-    d.className='stu'+(sent?' sent':'');
+    const nonum=!s.phone && !s.phone2;
+    d.className='stu'+(sent?' sent':nonum?' nonum':'');
     d.textContent=s.name;
     d.addEventListener('click',()=>sendSMS(i));
     d.addEventListener('touchstart',()=>{pressTimer=setTimeout(()=>{pressTimer=null;toggleSent(i);},700);},{passive:true});
@@ -237,11 +258,35 @@ function renderRoster(){
   students.forEach((s,i)=>{
     const row=document.createElement('div');
     row.className='roster-row';
-    row.innerHTML=`<span class="nm">${esc(s.name)}</span><span class="ph">${esc(s.phone)}</span>`;
+
+    const top=document.createElement('div');
+    top.className='top';
+    const nm=document.createElement('span');
+    nm.className='nm';nm.textContent=s.name;
     const del=document.createElement('button');
     del.className='del';del.textContent='삭제';
-    del.onclick=()=>{students.splice(i,1);save();renderAll();};
-    row.appendChild(del);
+    del.onclick=()=>{if(confirm(s.name+' 학생을 삭제할까요?')){students.splice(i,1);save();renderAll();}};
+    top.appendChild(nm);top.appendChild(del);
+    row.appendChild(top);
+
+    const ph=document.createElement('div');
+    ph.className='ph';
+    ph.textContent=(s.phone?'보호자 '+s.phone:'보호자 미연결')+(s.phone2?' · 학생 '+s.phone2:'');
+    row.appendChild(ph);
+
+    const links=document.createElement('div');
+    links.className='links';
+    const b1=document.createElement('button');
+    b1.className='linkbtn'+(s.phone?' done':'');
+    b1.textContent=s.phone?'보호자 다시 연결':'📇 보호자 연결';
+    b1.onclick=()=>linkContact(i,'phone');
+    const b2=document.createElement('button');
+    b2.className='linkbtn'+(s.phone2?' done':'');
+    b2.textContent=s.phone2?'학생 다시 연결':'📇 학생 연결';
+    b2.onclick=()=>linkContact(i,'phone2');
+    links.appendChild(b1);links.appendChild(b2);
+    row.appendChild(links);
+
     r.appendChild(row);
   });
 }
@@ -252,21 +297,51 @@ function addBulk(){
   let added=0;
   raw.split('\n').forEach(line=>{
     const parts=line.split(/[,\t]/).map(p=>p.trim()).filter(Boolean);
-    if(parts.length>=2 && /[0-9]/.test(parts[1])){
-      students.push({id:Date.now()+''+Math.random().toString(36).slice(2,6),name:parts[0],phone:parts[1]});
+    if(parts.length>=1 && parts[0] && !/^[0-9+\-\s]+$/.test(parts[0])){
+      students.push({
+        id:Date.now()+''+Math.random().toString(36).slice(2,6),
+        name:parts[0],
+        phone:(parts[1]&&/[0-9]/.test(parts[1]))?parts[1]:'',
+        phone2:(parts[2]&&/[0-9]/.test(parts[2]))?parts[2]:''
+      });
       added++;
     }
   });
   if(added){
     students.sort((a,b)=>a.name.localeCompare(b.name,'ko'));
     save();document.getElementById('bulk').value='';renderAll();
-    toast(added+'명 추가되었습니다');
+    toast(added+'명 추가 — 아래에서 연락처를 연결하세요');
   }else{
-    toast('형식을 확인해 주세요 (이름,번호)');
+    toast('이름을 한 줄에 하나씩 입력해 주세요');
   }
 }
 
 function resetAll(){students=[];save();renderAll();}
+
+async function linkContact(idx,which){
+  if(!('contacts' in navigator && 'select' in navigator.contacts)){
+    toast('안드로이드 크롬/삼성인터넷에서 https 주소로 열어야 작동합니다');
+    return;
+  }
+  try{
+    const picked=await navigator.contacts.select(['name','tel'],{multiple:false});
+    if(!picked.length)return;
+    const c=picked[0];
+    const tels=(c.tel||[]).map(t=>String(t).trim()).filter(Boolean);
+    if(!tels.length){toast('선택한 연락처에 전화번호가 없습니다');return;}
+    let tel=tels[0];
+    if(tels.length>1){
+      const pick=prompt('번호가 여러 개입니다. 사용할 번호를 지우지 말고 남겨두세요:\n'+tels.join('\n'),tels[0]);
+      if(pick===null)return;
+      tel=pick.trim()||tels[0];
+    }
+    students[idx][which]=tel;
+    save();renderAll();
+    toast(students[idx].name+' — '+(which==='phone'?'보호자':'학생')+' 번호 연결 완료');
+  }catch(e){
+    // 사용자가 선택을 취소한 경우 — 조용히 무시
+  }
+}
 
 function show(v){
   document.getElementById('viewMain').classList.toggle('open',v==='main');
